@@ -1,106 +1,204 @@
-import { doc, getDoc, onSnapshot, updateDoc } from "firebase/firestore";
-import { createContext, useEffect, useState } from "react";
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { onAuthStateChanged } from "firebase/auth";
+import { createContext, useCallback, useEffect, useRef, useState } from "react";
 import { auth, db } from "../config/firebase";
 import { toast } from "react-toastify";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { formatFirebaseError } from "../lib/validation";
+import PropTypes from "prop-types";
 
-export const AppContext = createContext()
+export const AppContext = createContext();
 
 const AppContextProvider = (props) => {
+  const [authUser, setAuthUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [userData, setUserData] = useState(null);
+  const [chatData, setChatData] = useState(null);
+  const [messagesId, setMessagesId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [chatUser, setChatUser] = useState(null);
+  const [chatVisible, setChatVisible] = useState(false);
 
-    const [userData, setUserData] = useState(null);
-    const [chatData, setChatData] = useState(null);
-    const [messagesId, setMessagesId] = useState(null);
-    const [messages, setMessages] = useState([])
-    const [chatUser, setChatUser] = useState(null);
-    const [chatVisible,setChatVisible] = useState(false);
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const locationPathRef = useRef(location.pathname);
+  const lastSeenIntervalRef = useRef(null);
 
-    const loadUserData = async (uid) => {
+  useEffect(() => {
+    locationPathRef.current = location.pathname;
+  }, [location.pathname]);
+
+  const clearLastSeenInterval = useCallback(() => {
+    if (lastSeenIntervalRef.current) {
+      clearInterval(lastSeenIntervalRef.current);
+      lastSeenIntervalRef.current = null;
+    }
+  }, []);
+
+  const loadUserData = useCallback(
+    async (uid) => {
+      if (!uid) {
+        return;
+      }
+      try {
+        const userRef = doc(db, "users", uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+          setUserData(null);
+          navigate("/profile");
+          return;
+        }
+        const data = userSnap.data();
+        setUserData(data);
+
+        const currentPath = locationPathRef.current;
+        if (data.avatar && data.name) {
+          if (currentPath === "/") {
+            navigate("/chat");
+          }
+        } else if (currentPath !== "/profile") {
+          navigate("/profile");
+        }
+
+        await updateDoc(userRef, {
+          lastSeen: Date.now(),
+        });
+
+        clearLastSeenInterval();
+        lastSeenIntervalRef.current = setInterval(async () => {
+          if (auth.currentUser?.uid === uid) {
+            try {
+              await updateDoc(userRef, {
+                lastSeen: Date.now(),
+              });
+            } catch {
+              // Ignore transient offline heartbeat errors
+            }
+          }
+        }, 60000);
+      } catch (error) {
+        toast.error(formatFirebaseError(error));
+      }
+    },
+    [clearLastSeenInterval, navigate]
+  );
+
+  useEffect(() => {
+    const unSubAuth = onAuthStateChanged(auth, async (user) => {
+      setAuthUser(user || null);
+      if (user) {
+        await loadUserData(user.uid);
+      } else {
+        clearLastSeenInterval();
+        setUserData(null);
+        setChatData(null);
+        setChatUser(null);
+        setMessagesId(null);
+        setMessages([]);
+        setChatVisible(false);
+        if (locationPathRef.current !== "/") {
+          navigate("/");
+        }
+      }
+      setAuthLoading(false);
+    });
+
+    return () => {
+      unSubAuth();
+      clearLastSeenInterval();
+    };
+  }, [clearLastSeenInterval, loadUserData, navigate]);
+
+  useEffect(() => {
+    if (!userData?.id) {
+      return undefined;
+    }
+
+    const conversationsQuery = query(
+      collection(db, "conversations"),
+      where("participants", "array-contains", userData.id)
+    );
+
+    const unSub = onSnapshot(
+      conversationsQuery,
+      async (snapshot) => {
         try {
-            const userRef = doc(db, 'users', uid);
-            const userSnap = await getDoc(userRef);
-            const userData = userSnap.data();
-            setUserData(userData);
-            if (userData.avatar && userData.name) {
-                navigate('/chat');
-            }
-            else {
-                navigate('/profile')
-            }
-            await updateDoc(userRef, {
-                lastSeen: Date.now()
+          const items = snapshot.docs.map((d) => d.data());
+          const enriched = await Promise.all(
+            items.map(async (item) => {
+              const rId = Array.isArray(item.participants)
+                ? item.participants.find((id) => id !== userData.id)
+                : null;
+              if (!rId) {
+                return null;
+              }
+              const peerSnap = await getDoc(doc(db, "users", rId));
+              const peerData = peerSnap.exists() ? peerSnap.data() : null;
+              if (!peerData) {
+                return null;
+              }
+              return {
+                messageId: item.messageId,
+                rId,
+                lastMessage: item.lastMessage || "",
+                updatedAt: item.updatedAt || 0,
+                messageSeen: Boolean(item.seenBy?.[userData.id]),
+                userData: peerData,
+              };
             })
-            setInterval(async () => {
-                if (auth.chatUser) {
-                    await updateDoc(userRef, {
-                        lastSeen: Date.now()
-                    })
-                }
-            }, 60000);
+          );
+
+          const validChats = enriched
+            .filter(Boolean)
+            .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+          setChatData(validChats);
         } catch (error) {
-            toast.error(error.message)
+          toast.error(formatFirebaseError(error));
         }
-    }
+      },
+      (error) => {
+        toast.error(formatFirebaseError(error));
+      }
+    );
 
-    useEffect(() => {
-        if (userData) {
-            const chatRef = doc(db, 'chats', userData.id)
-            const unSub = onSnapshot(chatRef, async (res) => {
-                const chatItems = res.data().chatsData;
-                const tempData = [];
-                for (const item of chatItems) {
-                    const userRef = doc(db, "users", item.rId);
-                    const userSnap = await getDoc(userRef);
-                    const userData = userSnap.data();
-                    tempData.push({ ...item, userData });
-                }
-                setChatData(tempData.sort((a, b) => b.updatedAt - a.updatedAt));
-            })
+    return () => {
+      unSub();
+    };
+  }, [userData?.id]);
 
-            return () => {
-                unSub();
-            }
-        }
-    }, [userData])
+  const value = {
+    authUser,
+    authLoading,
+    userData,
+    setUserData,
+    loadUserData,
+    chatData,
+    setChatData,
+    messagesId,
+    setMessagesId,
+    chatUser,
+    setChatUser,
+    chatVisible,
+    setChatVisible,
+    messages,
+    setMessages,
+  };
 
+  return (
+    <AppContext.Provider value={value}>{props.children}</AppContext.Provider>
+  );
+};
 
-
-    useEffect(() => {
-        if (userData) {
-            setInterval(async () => {
-                const chatRef = doc(db, 'chats', userData.id)
-                const data = await getDoc(chatRef)
-                const chatItems = data.data().chatsData;
-                const tempData = [];
-                for (const item of chatItems) {
-                    const userRef = doc(db, "users", item.rId);
-                    const userSnap = await getDoc(userRef);
-                    const userData = userSnap.data();
-                    tempData.push({ ...item, userData });
-                }
-                setChatData(tempData.sort((a, b) => b.updatedAt - a.updatedAt));
-            }, 10000);
-        }
-    }, [userData])
-
-    const value = {
-        userData,setUserData,
-        loadUserData,
-        chatData,
-        messagesId,
-        setMessagesId,
-        chatUser, setChatUser,
-        chatVisible,setChatVisible,
-        messages,setMessages
-    }
-
-    return (
-        <AppContext.Provider value={value}>
-            {props.children}
-        </AppContext.Provider>
-    )
-
-}
+AppContextProvider.propTypes = {
+  children: PropTypes.node.isRequired,
+};
 
 export default AppContextProvider;

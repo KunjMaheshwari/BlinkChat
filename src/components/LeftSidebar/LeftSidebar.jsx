@@ -1,168 +1,218 @@
-import React, { useContext, useEffect, useState } from 'react'
-import './LeftSidebar.css'
-import assets from '../../assets/assets'
-import { AppContext } from '../../context/AppContext';
-import { toast } from 'react-toastify';
-import { db, logout } from '../../config/firebase';
-import { arrayUnion, collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
-import { useNavigate } from 'react-router-dom';
+import { useContext, useEffect, useState } from "react";
+import "./LeftSidebar.css";
+import assets from "../../assets/assets";
+import { AppContext } from "../../context/AppContext";
+import { toast } from "react-toastify";
+import { auth, db, logout } from "../../config/firebase";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from "firebase/firestore";
+import { useNavigate } from "react-router-dom";
+import { formatFirebaseError, sanitizeText } from "../../lib/validation";
 
 const LeftSidebar = () => {
+  const {
+    chatData,
+    userData,
+    chatUser,
+    setChatUser,
+    setMessagesId,
+    messagesId,
+    chatVisible,
+    setChatVisible,
+  } = useContext(AppContext);
+  const [user, setUser] = useState(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const [creatingChat, setCreatingChat] = useState(false);
+  const navigate = useNavigate();
 
-    const { chatData, userData, chatUser, setChatUser, setMessagesId, messagesId, chatVisible, setChatVisible } = useContext(AppContext);
-    const [user, setUser] = useState(null);
-    const [showSearch, setShowSearch] = useState(false)
-    const navigate = useNavigate();
+  const inputHandler = async (e) => {
+    try {
+      const rawInput = e.target.value;
+      const cleaned = sanitizeText(rawInput, { maxLength: 24 }).toLowerCase();
 
-    const inputHandler = async (e) => {
-
-        try {
-            const input = e.target.value;
-
-            if (input) {
-                setShowSearch(true);
-                const userRef = collection(db, "users");
-                const q = query(userRef, where("username", "==", input.toLowerCase()));
-                const querySnap = await getDocs(q);
-                if (!querySnap.empty && querySnap.docs[0].data().id !== userData.id) {
-                    let userExist = false;
-                    chatData.map((user) => {
-                        if (user.rId === querySnap.docs[0].data().id) {
-                            userExist = true;
-                        }
-                    })
-                    if (!userExist) {
-                        setUser(querySnap.docs[0].data());
-                    }
-                }
-                else {
-                    setUser(null)
-                }
-            }
-            else {
-                setShowSearch(false);
-            }
-        } catch (error) {
-            toast.error(error.message)
+      if (cleaned) {
+        setShowSearch(true);
+        const userRef = collection(db, "users");
+        const q = query(userRef, where("username", "==", cleaned));
+        const querySnap = await getDocs(q);
+        if (
+          !querySnap.empty &&
+          userData?.id &&
+          querySnap.docs[0].data().id !== userData.id
+        ) {
+          const foundUser = querySnap.docs[0].data();
+          const userExists = (chatData || []).some(
+            (chat) => chat.rId === foundUser.id
+          );
+          setUser(userExists ? null : foundUser);
+        } else {
+          setUser(null);
         }
+      } else {
+        setShowSearch(false);
+        setUser(null);
+      }
+    } catch (error) {
+      toast.error(formatFirebaseError(error));
+    }
+  };
+
+  const setChat = async (item) => {
+    if (!item?.messageId || !auth.currentUser?.uid) {
+      return;
+    }
+    setMessagesId(item.messageId);
+    setChatUser(item);
+    setChatVisible(true);
+    try {
+      const conversationRef = doc(db, "conversations", item.messageId);
+      await updateDoc(conversationRef, {
+        [`seenBy.${auth.currentUser.uid}`]: true,
+      });
+    } catch (error) {
+      toast.error(formatFirebaseError(error));
+    }
+  };
+
+  const addChat = async () => {
+    if (creatingChat || !user?.id || !userData?.id || !auth.currentUser?.uid) {
+      return;
+    }
+    const uid = auth.currentUser.uid;
+    if (user.id === uid) {
+      return;
     }
 
-    const addChat = async () => {
-        const messagesRef = collection(db, "messages");
-        const chatsRef = collection(db, "chats");
-        try {
-            if (user.id === userData.id) {
-                return 0
-            }
-            const newMessageRef = doc(messagesRef);
+    setCreatingChat(true);
+    try {
+      const existing = (chatData || []).find((c) => c.rId === user.id);
+      if (existing) {
+        await setChat(existing);
+        setShowSearch(false);
+        setUser(null);
+        return;
+      }
 
-            await setDoc(newMessageRef, {
-                createAt: serverTimestamp(),
-                messages: []
-            })
+      const newMessageRef = doc(collection(db, "messages"));
+      const now = Date.now();
+      const participants = [uid, user.id];
 
-            await updateDoc(doc(chatsRef, user.id), {
-                chatsData: arrayUnion({
-                    messageId: newMessageRef.id,
-                    lastMessage: "",
-                    rId: userData.id,
-                    updatedAt: Date.now(),
-                    messageSeen: true
-                }),
-            });
+      await setDoc(newMessageRef, {
+        participants,
+        createAt: serverTimestamp(),
+        messages: [],
+      });
 
-            await updateDoc(doc(chatsRef, userData.id), {
-                chatsData: arrayUnion({
-                    messageId: newMessageRef.id,
-                    lastMessage: "",
-                    rId: user.id,
-                    updatedAt: Date.now(),
-                    messageSeen: true
-                }),
-            });
+      await setDoc(doc(db, "conversations", newMessageRef.id), {
+        messageId: newMessageRef.id,
+        participants,
+        lastMessage: "",
+        updatedAt: now,
+        lastSenderId: uid,
+        seenBy: {
+          [uid]: true,
+          [user.id]: true,
+        },
+      });
 
-            const uSnap = await getDoc(doc(db, "users", user.id));
-            const uData = uSnap.data();
-            setChat({
-                messageId: newMessageRef.id,
-                lastMessage: "",
-                rId: user.id,
-                updatedAt: Date.now(),
-                messageSeen: true,
-                userData: uData,
-            });
-            setShowSearch(false)
-            setChatVisible(true)
-        } catch (error) {
-            toast.error(error.message)
-        }
+      const uSnap = await getDoc(doc(db, "users", user.id));
+      const uData = uSnap.exists() ? uSnap.data() : user;
+
+      const newItem = {
+        messageId: newMessageRef.id,
+        lastMessage: "",
+        rId: user.id,
+        updatedAt: now,
+        messageSeen: true,
+        userData: uData,
+      };
+
+      setMessagesId(newItem.messageId);
+      setChatUser(newItem);
+      setShowSearch(false);
+      setUser(null);
+      setChatVisible(true);
+    } catch (error) {
+      toast.error(formatFirebaseError(error));
+    } finally {
+      setCreatingChat(false);
     }
+  };
 
-    const setChat = async (item) => {
-        setMessagesId(item.messageId)
-        setChatUser(item)
-        const userChatsRef = doc(db, "chats", userData.id);
-        const userChatsSnapshot = await getDoc(userChatsRef);
-        const userChatsData = userChatsSnapshot.data();
-        const chatIndex = userChatsData.chatsData.findIndex((c) => c.messageId === item.messageId);
-        userChatsData.chatsData[chatIndex].messageSeen = true;
-        await updateDoc(userChatsRef, {
-            chatsData: userChatsData.chatsData,
-        });
-        setChatVisible(true)
+  useEffect(() => {
+    if (!chatUser?.messageId || !Array.isArray(chatData)) {
+      return;
     }
+    const updated = chatData.find((c) => c.messageId === chatUser.messageId);
+    if (updated?.userData) {
+      setChatUser((prev) =>
+        prev ? { ...prev, userData: updated.userData } : prev
+      );
+    }
+  }, [chatData, chatUser?.messageId, setChatUser]);
 
-    useEffect(() => {
-        const updateChatUserData = async () => {
-            if (chatUser) {
-                const userRef = doc(db, "users", chatUser.userData.id);
-                const userSnap = await getDoc(userRef);
-                const userData = userSnap.data();
-                setChatUser(prev => ({ ...prev, userData: userData }))
-            }
-        }
-        updateChatUserData();
-    }, [chatData])
-
-
-    return (
-        <div className={`ls ${chatVisible ? "hidden" : ""}`}>
-            <div className='ls-top'>
-                <div className='ls-nav'>
-                    <img className='logo' src={assets.logo} alt="" />
-                    <div className='menu'>
-                        <img src={assets.menu_icon} alt="" />
-                        <div className='sub-menu'>
-                            <p onClick={() => navigate('/profile')}>Edit Profile</p>
-                            <hr />
-                            <p onClick={() => logout()}>Logout</p>
-                        </div>
-                    </div>
-
-                </div>
-                <div className="ls-search">
-                    <img src={assets.search_icon} alt="" />
-                    <input onChange={inputHandler} type="text" placeholder='Search here..' />
-                </div>
+  return (
+    <div className={`ls ${chatVisible ? "hidden" : ""}`}>
+      <div className="ls-top">
+        <div className="ls-nav">
+          <img className="logo" src={assets.logo} alt="BlinkChat" />
+          <div className="menu">
+            <img src={assets.menu_icon} alt="Menu" />
+            <div className="sub-menu">
+              <p onClick={() => navigate("/profile")}>Edit Profile</p>
+              <hr />
+              <p onClick={() => logout()}>Logout</p>
             </div>
-            <div className="ls-list">
-                {showSearch && user
-                    ? <div onClick={addChat} className='friends add-user'>
-                        <img src={user.avatar} alt="" />
-                        <p>{user.name}</p>
-                    </div>
-                    : chatData.map((item, index) => (
-                        <div onClick={() => setChat(item)} key={index} className={`friends ${item.messageSeen || item.messageId === messagesId ? "" : "border"}`}>
-                            <img src={item.userData.avatar} alt="" />
-                            <div>
-                                <p>{item.userData.name}</p>
-                                <span>{item.lastMessage.slice(0, 30)}</span>
-                            </div>
-                        </div>
-                    ))}
-            </div>
+          </div>
         </div>
-    )
-}
+        <div className="ls-search">
+          <img src={assets.search_icon} alt="Search" />
+          <input
+            onChange={inputHandler}
+            type="text"
+            placeholder="Search here.."
+            maxLength={24}
+          />
+        </div>
+      </div>
+      <div className="ls-list">
+        {showSearch && user ? (
+          <div onClick={addChat} className="friends add-user">
+            <img src={user.avatar || assets.avatar_icon} alt={user.name || "User"} />
+            <p>{user.name || user.username}</p>
+          </div>
+        ) : (
+          (chatData || []).map((item, index) => (
+            <div
+              onClick={() => setChat(item)}
+              key={item.messageId || index}
+              className={`friends ${
+                item.messageSeen || item.messageId === messagesId ? "" : "border"
+              }`}
+            >
+              <img
+                src={item.userData?.avatar || assets.avatar_icon}
+                alt={item.userData?.name || "User"}
+              />
+              <div>
+                <p>{item.userData?.name || item.userData?.username || "User"}</p>
+                <span>{(item.lastMessage || "").slice(0, 30)}</span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
 
-export default LeftSidebar
+export default LeftSidebar;

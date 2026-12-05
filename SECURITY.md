@@ -1,21 +1,18 @@
 # Security Policy
 
-## Supported Versions
+## Reporting a vulnerability
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Do not open a public issue for a suspected vulnerability. Use GitHub's private vulnerability
+reporting feature for this repository if enabled, or contact the repository owner privately.
+Include affected component, reproduction steps, impact assessment, and relevant logs without
+secrets or personal data.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+## Supported versions
 
-## Reporting a Vulnerability
+The active `main` branch is supported. Releases do not currently have a formal support matrix.
 
-Use this section to tell people how to report a vulnerability.
+## Security configuration
 
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+Firebase web configuration is not a secret. Security is enforced by Firebase Authentication,
+Firestore rules, Storage rules, input validation, and deployment headers. Never commit service
+account private keys or admin credentials.
