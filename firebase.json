@@ -5,6 +5,9 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "functions": {
+    "source": "functions"
+  },
   "emulators": {
     "auth": {
       "port": 18099
@@ -14,6 +17,9 @@
     },
     "storage": {
       "port": 19199
+    },
+    "functions": {
+      "port": 15001
     },
     "ui": {
       "enabled": true

@@ -43,3 +43,13 @@ no production dependency vulnerabilities.
 Fixed signup to authenticate before querying user profiles, migrated linting to a flat
 ESLint 9 configuration without suppressed rules, configured demo Firebase emulator ports,
 and added executable Firestore, Storage, and two-context browser verification.
+
+## Phase 2 remediation
+
+- Replaced client-appended legacy message arrays with immutable `messages/{threadId}/entries/{messageId}` documents.
+- Added server-callable account registration with an atomic username reservation and custom Firebase session.
+- Split public discovery fields into `publicProfiles` and private email fields into `privateProfiles`.
+- Restricted chat and profile Storage operations to signed-in owners and conversation participants.
+- Restricted message image URLs to Firebase Storage hosts and emulator localhost URLs.
+- Validated conversation `lastSenderId` against the authenticated UID.
+- Added migration instructions that preserve all legacy arrays.

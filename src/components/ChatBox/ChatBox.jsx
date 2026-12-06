@@ -3,9 +3,13 @@ import "./ChatBox.css";
 import assets from "../../assets/assets";
 import { AppContext } from "../../context/AppContextDefinition";
 import {
-  arrayUnion,
+  collection,
   doc,
+  getDoc,
   onSnapshot,
+  orderBy,
+  query,
+  setDoc,
   updateDoc,
 } from "firebase/firestore";
 import { auth, db } from "../../config/firebase";
@@ -57,13 +61,14 @@ const ChatBox = () => {
 
     setSending(true);
     try {
-      await updateDoc(doc(db, "messages", messagesId), {
-        messages: arrayUnion({
+      await setDoc(
+        doc(collection(db, "messages", messagesId, "entries")),
+        {
           sId: uid,
           text: msgCheck.value,
           createdAt: new Date(),
-        }),
-      });
+        }
+      );
 
       await updateDoc(doc(db, "conversations", messagesId), {
         lastMessage: msgCheck.value,
@@ -106,13 +111,14 @@ const ChatBox = () => {
         peerId: chatUser.rId,
       });
       if (fileUrl) {
-        await updateDoc(doc(db, "messages", messagesId), {
-          messages: arrayUnion({
+        await setDoc(
+          doc(collection(db, "messages", messagesId, "entries")),
+          {
             sId: uid,
             image: fileUrl,
             createdAt: new Date(),
-          }),
-        });
+          }
+        );
 
         await updateDoc(doc(db, "conversations", messagesId), {
           lastMessage: "Image",
@@ -146,12 +152,29 @@ const ChatBox = () => {
       return undefined;
     }
 
+    const entriesQuery = query(
+      collection(db, "messages", messagesId, "entries"),
+      orderBy("createdAt", "asc")
+    );
     const unSub = onSnapshot(
-      doc(db, "messages", messagesId),
-      (res) => {
-        const data = res.data();
-        const list = Array.isArray(data?.messages) ? [...data.messages] : [];
-        setMessages(list.reverse());
+      entriesQuery,
+      async (res) => {
+        const entries = res.docs.map((entry) => entry.data());
+        if (entries.length > 0) {
+          setMessages(entries);
+          return;
+        }
+        try {
+          const legacySnap = await getDoc(doc(db, "messages", messagesId));
+          const legacyData = legacySnap.data();
+          setMessages(
+            Array.isArray(legacyData?.messages)
+              ? [...legacyData.messages].reverse()
+              : []
+          );
+        } catch {
+          setMessages([]);
+        }
       },
       (error) => {
         toast.error(formatFirebaseError(error));

@@ -1,23 +1,22 @@
 import { initializeApp } from "firebase/app";
 import {
   connectAuthEmulator,
-  createUserWithEmailAndPassword,
   getAuth,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
+  signInWithCustomToken,
 } from "firebase/auth";
 import {
-  collection,
   connectFirestoreEmulator,
-  doc,
-  getDocs,
   getFirestore,
-  query,
-  setDoc,
-  where,
 } from "firebase/firestore";
 import { connectStorageEmulator, getStorage } from "firebase/storage";
+import {
+  connectFunctionsEmulator,
+  getFunctions,
+  httpsCallable,
+} from "firebase/functions";
 import { toast } from "react-toastify";
 import {
   formatFirebaseError,
@@ -58,6 +57,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
+const functions = getFunctions(app, "us-central1");
 
 if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true") {
   connectAuthEmulator(
@@ -74,6 +74,11 @@ if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true") {
     storage,
     "127.0.0.1",
     Number(import.meta.env.VITE_FIREBASE_STORAGE_EMULATOR_PORT || "19199")
+  );
+  connectFunctionsEmulator(
+    functions,
+    "127.0.0.1",
+    Number(import.meta.env.VITE_FIREBASE_FUNCTIONS_EMULATOR_PORT || "15001")
   );
 }
 
@@ -97,31 +102,17 @@ const signup = async (username, email, password) => {
   }
 
   try {
-    const res = await createUserWithEmailAndPassword(auth, emailCheck.value, password);
-    const user = res.user;
-
-    const usersRef = collection(db, "users");
-    const q = query(usersRef, where("username", "==", usernameCheck.value));
-    const querySnapshot = await getDocs(q);
-    if (querySnapshot.docs.length > 0) {
-      toast.error("Username already taken");
-      await signOut(auth);
-      return false;
-    }
-
-    await setDoc(doc(db, "users", user.uid), {
-      id: user.uid,
+    const registerAccount = httpsCallable(functions, "registerAccount");
+    const result = await registerAccount({
       username: usernameCheck.value,
       email: emailCheck.value,
-      name: "",
-      avatar: "",
-      bio: "Hey, There i am using chat app",
-      lastSeen: Date.now(),
+      password,
     });
-
-    await setDoc(doc(db, "chats", user.uid), {
-      chatsData: [],
-    });
+    const customToken = result.data?.customToken;
+    if (!customToken) {
+      throw new Error("Registration did not return a valid session");
+    }
+    await signInWithCustomToken(auth, customToken);
 
     return true;
   } catch (error) {

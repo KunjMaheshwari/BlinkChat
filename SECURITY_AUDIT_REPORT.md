@@ -37,8 +37,9 @@ Trailing-slash matching is covered by the route regression test.
 
 ## Remaining risks
 
-- Username uniqueness is not globally enforced by a server transaction. A Firebase Admin or
-  Cloud Function would be required for a fully atomic global username registry.
+- Username reservations and account creation are now server-managed, but existing legacy
+  profiles must be migrated through the documented additive migration script before old
+  reservations can be considered complete.
 - Live testing against a real production Firebase project was not performed. All executed
   authentication, database, Storage, and browser tests used the local demo emulator project.
 - Password-reset delivery was not exercised because the emulator environment does not prove

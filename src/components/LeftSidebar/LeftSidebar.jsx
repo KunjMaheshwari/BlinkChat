@@ -41,7 +41,7 @@ const LeftSidebar = () => {
 
       if (cleaned) {
         setShowSearch(true);
-        const userRef = collection(db, "users");
+        const userRef = collection(db, "publicProfiles");
         const q = query(userRef, where("username", "==", cleaned));
         const querySnap = await getDocs(q);
         if (
@@ -124,7 +124,7 @@ const LeftSidebar = () => {
         },
       });
 
-      const uSnap = await getDoc(doc(db, "users", user.id));
+      const uSnap = await getDoc(doc(db, "publicProfiles", user.id));
       const uData = uSnap.exists() ? uSnap.data() : user;
 
       const newItem = {

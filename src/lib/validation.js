@@ -143,8 +143,12 @@ export function isSafeHttpUrl(url) {
   }
   try {
     const parsed = new URL(url);
-    if (parsed.protocol === 'https:') {
-      return true;
+    if (parsed.protocol === 'https:' && (
+      parsed.hostname.endsWith('.firebasestorage.app')
+      || parsed.hostname.endsWith('.appspot.com')
+      || parsed.hostname.endsWith('.firebasestorage.googleapis.com')
+    )) {
+      return parsed.pathname.includes('/o/');
     }
     if (
       parsed.protocol === 'http:' &&

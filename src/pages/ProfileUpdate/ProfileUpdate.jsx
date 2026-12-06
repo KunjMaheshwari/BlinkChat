@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import "./ProfileUpdate.css";
 import assets from "../../assets/assets";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "../../config/firebase";
 import { useNavigate } from "react-router-dom";
 import upload from "../../lib/upload";
@@ -76,11 +76,16 @@ const ProfileUpdate = () => {
 
     setSaving(true);
     try {
-      const docRef = doc(db, "users", authUser.uid);
+      const publicRef = doc(db, "publicProfiles", authUser.uid);
+      const privateRef = doc(db, "privateProfiles", authUser.uid);
+      const legacyRef = doc(db, "users", authUser.uid);
       const updatePayload = {
         bio: bioCheck.value,
         name: nameCheck.value,
         lastSeen: Date.now(),
+        id: authUser.uid,
+        username: userData?.username || "",
+        avatar: prevImage,
       };
 
       if (image) {
@@ -89,10 +94,20 @@ const ProfileUpdate = () => {
         updatePayload.avatar = imgUrl;
       }
 
-      await updateDoc(docRef, updatePayload);
-      const snap = await getDoc(docRef);
+      await setDoc(publicRef, updatePayload, { merge: true });
+      await setDoc(privateRef, {
+        id: authUser.uid,
+        email: userData?.email || "",
+      }, { merge: true });
+      await updateDoc(legacyRef, {
+        bio: bioCheck.value,
+        name: nameCheck.value,
+        avatar: updatePayload.avatar,
+        lastSeen: Date.now(),
+      }).catch(() => {});
+      const snap = await getDoc(publicRef);
       if (snap.exists()) {
-        setUserData(snap.data());
+        setUserData({ ...snap.data(), email: userData?.email || "" });
       }
       toast.success("Profile updated");
       navigate("/chat");

@@ -48,14 +48,37 @@ const AppContextProvider = (props) => {
         return;
       }
       try {
-        const userRef = doc(db, "users", uid);
-        const userSnap = await getDoc(userRef);
-        if (!userSnap.exists()) {
+        const publicRef = doc(db, "publicProfiles", uid);
+        const privateRef = doc(db, "privateProfiles", uid);
+        const [publicSnap, privateSnap] = await Promise.all([
+          getDoc(publicRef),
+          getDoc(privateRef),
+        ]);
+        if (!publicSnap.exists()) {
+          const legacySnap = await getDoc(doc(db, "users", uid));
+          if (!legacySnap.exists()) {
+            setUserData(null);
+            navigate("/profile");
+            return;
+          }
+          setUserData(legacySnap.data());
+          navigate("/profile");
+          return;
+        }
+        const publicData = publicSnap.data();
+        const privateData = privateSnap.exists() ? privateSnap.data() : {};
+        const data = { ...publicData, ...privateData };
+        if (!privateSnap.exists()) {
+          const legacySnap = await getDoc(doc(db, "users", uid));
+          if (legacySnap.exists()) {
+            Object.assign(data, legacySnap.data());
+          }
+        }
+        if (!publicSnap.exists()) {
           setUserData(null);
           navigate("/profile");
           return;
         }
-        const data = userSnap.data();
         setUserData(data);
 
         const currentPath = locationPathRef.current;
@@ -67,7 +90,7 @@ const AppContextProvider = (props) => {
           navigate("/profile");
         }
 
-        await updateDoc(userRef, {
+        await updateDoc(publicRef, {
           lastSeen: Date.now(),
         });
 
@@ -75,7 +98,7 @@ const AppContextProvider = (props) => {
         lastSeenIntervalRef.current = setInterval(async () => {
           if (auth.currentUser?.uid === uid) {
             try {
-              await updateDoc(userRef, {
+              await updateDoc(publicRef, {
                 lastSeen: Date.now(),
               });
             } catch {
@@ -139,7 +162,7 @@ const AppContextProvider = (props) => {
               if (!rId) {
                 return null;
               }
-              const peerSnap = await getDoc(doc(db, "users", rId));
+              const peerSnap = await getDoc(doc(db, "publicProfiles", rId));
               const peerData = peerSnap.exists() ? peerSnap.data() : null;
               if (!peerData) {
                 return null;

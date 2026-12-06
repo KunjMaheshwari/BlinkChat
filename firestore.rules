@@ -1,7 +1,6 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
     function isSignedIn() {
       return request.auth != null;
     }
@@ -10,106 +9,128 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isValidString(val, minLen, maxLen) {
-      return val is string && val.size() >= minLen && val.size() <= maxLen;
-    }
-
-    function isValidUserCreate(userId) {
-      let data = request.resource.data;
-      return data.keys().hasAll(['id', 'username', 'email', 'name', 'avatar', 'bio', 'lastSeen'])
-        && data.keys().hasOnly(['id', 'username', 'email', 'name', 'avatar', 'bio', 'lastSeen'])
-        && data.id == userId
-        && isValidString(data.username, 3, 24)
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll(['id', 'username', 'name', 'avatar', 'bio', 'lastSeen'])
+        && data.keys().hasOnly(['id', 'username', 'name', 'avatar', 'bio', 'lastSeen'])
+        && data.id is string
+        && data.username is string
+        && data.username.size() >= 3
+        && data.username.size() <= 24
         && data.username.matches('^[a-z0-9_.-]{3,24}$')
-        && isValidString(data.email, 3, 254)
-        && data.name is string && data.name.size() <= 50
-        && data.avatar is string && data.avatar.size() <= 2048
-        && data.bio is string && data.bio.size() <= 200
+        && data.name is string
+        && data.name.size() <= 50
+        && data.avatar is string
+        && data.avatar.size() <= 2048
+        && data.bio is string
+        && data.bio.size() <= 200
         && data.lastSeen is int;
     }
 
-    function isValidUserUpdate() {
-      let data = request.resource.data;
-      let diff = data.diff(resource.data).affectedKeys();
-      return !diff.hasAny(['id', 'email', 'username'])
-        && diff.hasOnly(['name', 'avatar', 'bio', 'lastSeen'])
-        && data.name is string && data.name.size() <= 50
-        && data.avatar is string && data.avatar.size() <= 2048
-        && data.bio is string && data.bio.size() <= 200
-        && data.lastSeen is int;
+    function isConversationParticipant(conversationId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/conversations/$(conversationId))
+        && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participants;
     }
 
     function isValidConversationCreate(data, conversationId) {
-        return data.keys().hasAll(['messageId', 'participants', 'lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
-          && data.keys().hasOnly(['messageId', 'participants', 'lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
-          && data.messageId == conversationId
-          && data.participants is list
-          && data.participants.size() == 2
-          && data.participants[0] is string
-          && data.participants[1] is string
-          && data.participants[0] != data.participants[1]
-          && request.auth.uid in data.participants
-          && data.lastSenderId == request.auth.uid
-          && data.lastMessage is string
-          && data.lastMessage.size() <= 2000
-          && data.updatedAt is int
-          && data.seenBy is map;
+      return data.keys().hasAll(['messageId', 'participants', 'lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
+        && data.keys().hasOnly(['messageId', 'participants', 'lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
+        && data.messageId == conversationId
+        && data.participants is list
+        && data.participants.size() == 2
+        && data.participants[0] is string
+        && data.participants[1] is string
+        && data.participants[0] != data.participants[1]
+        && request.auth.uid in data.participants
+        && data.lastSenderId == request.auth.uid
+        && data.lastMessage is string
+        && data.lastMessage.size() <= 2000
+        && data.updatedAt is int
+        && data.seenBy is map;
     }
 
     function isValidConversationUpdate(data, before) {
-        return request.auth.uid in before.participants
-          && data.participants == before.participants
-          && data.messageId == before.messageId
-          && data.diff(before).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
-          && data.lastMessage is string
-          && data.lastMessage.size() <= 2000
-          && data.updatedAt is int
-          && data.lastSenderId == request.auth.uid
-          && data.seenBy is map;
+      return request.auth.uid in before.participants
+        && data.participants == before.participants
+        && data.messageId == before.messageId
+        && data.diff(before).affectedKeys().hasOnly(['lastMessage', 'updatedAt', 'lastSenderId', 'seenBy'])
+        && data.lastMessage is string
+        && data.lastMessage.size() <= 2000
+        && data.updatedAt is int
+        && data.lastSenderId == request.auth.uid
+        && data.seenBy is map;
     }
 
-    function isValidMessageCreate(data) {
-        return data.keys().hasAll(['participants', 'messages'])
-          && data.keys().hasOnly(['participants', 'messages', 'createAt'])
-          && data.participants is list
-          && data.participants.size() == 2
-          && data.participants[0] is string
-          && data.participants[1] is string
-          && data.participants[0] != data.participants[1]
-          && request.auth.uid in data.participants
-          && data.messages is list
-          && data.messages.size() == 0;
+    function isValidMessageEntry(data, threadId) {
+      let thread = get(/databases/$(database)/documents/messages/$(threadId));
+      return exists(/databases/$(database)/documents/messages/$(threadId))
+        && request.auth.uid in thread.data.participants
+        && data.keys().hasAll(['sId', 'createdAt'])
+        && data.sId == request.auth.uid
+        && data.createdAt is timestamp
+        && (
+          (
+            data.keys().hasOnly(['sId', 'text', 'createdAt'])
+            && data.text is string
+            && data.text.size() > 0
+            && data.text.size() <= 2000
+          )
+          ||
+          (
+            data.keys().hasOnly(['sId', 'image', 'createdAt'])
+            && data.image is string
+            && data.image.size() <= 2048
+            && (
+              data.image.matches('^https://[^/]*\\.firebasestorage\\.app/.*')
+              || data.image.matches('^https://[^/]*\\.appspot\\.com/.*')
+              || data.image.matches('^http://127\\.0\\.0\\.1:19199/v0/b/.*')
+            )
+          )
+        );
     }
 
-    function isValidMessageAppend(data, before) {
-        let newMessage = data.messages[data.messages.size() - 1];
-        return request.auth.uid in before.participants
-          && data.participants == before.participants
-          && data.diff(before).affectedKeys().hasOnly(['messages'])
-          && data.messages is list
-          && data.messages.size() == before.messages.size() + 1
-          && newMessage is map
-          && newMessage.keys().hasAny(['text', 'image'])
-          && newMessage.keys().hasOnly(['sId', 'text', 'image', 'createdAt'])
-          && newMessage.sId == request.auth.uid
-          && newMessage.createdAt is timestamp
-          && (
-            (newMessage.keys().hasOnly(['sId', 'text', 'createdAt']) && newMessage.text is string && newMessage.text.size() > 0 && newMessage.text.size() <= 2000)
-            ||
-            (newMessage.keys().hasOnly(['sId', 'image', 'createdAt']) && newMessage.image is string && newMessage.image.size() <= 2048)
-          );
-    }
-
-    // User profiles: any authenticated user can read profiles for discovery/chat;
-    // only the owner can create or update their own profile.
-    match /users/{userId} {
+    // Public discovery fields; private email is never readable here.
+    match /publicProfiles/{userId} {
       allow read: if isSignedIn();
-      allow create: if isOwner(userId) && isValidUserCreate(userId);
-      allow update: if isOwner(userId) && isValidUserUpdate();
+      allow create: if false;
+      allow update: if isOwner(userId) && isValidPublicProfile(request.resource.data);
       allow delete: if false;
     }
 
-    // Legacy per-user chats doc: strictly owner-only read/write.
+    // Private identity fields are owner-only.
+    match /privateProfiles/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['id', 'email'])
+        && request.resource.data.id == userId
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254;
+      allow delete: if false;
+    }
+
+    // Username reservation is server-managed. Clients cannot create or alter it.
+    match /usernameReservations/{username} {
+      allow read: if false;
+      allow write: if false;
+    }
+
+    // Legacy profile documents are owner-only now.
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if false;
+      allow update: if isOwner(userId)
+        && request.resource.data.keys().hasOnly(['id', 'username', 'email', 'name', 'avatar', 'bio', 'lastSeen'])
+        && request.resource.data.id == userId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.avatar is string
+        && request.resource.data.avatar.size() <= 2048
+        && request.resource.data.bio is string
+        && request.resource.data.bio.size() <= 200
+        && request.resource.data.lastSeen is int;
+      allow delete: if false;
+    }
+
     match /chats/{userId} {
       allow read, create, update: if isOwner(userId)
         && request.resource.data.keys().hasOnly(['chatsData'])
@@ -118,7 +139,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Conversations metadata: strictly limited to the 2 participants.
     match /conversations/{conversationId} {
       allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
       allow create: if isSignedIn() && isValidConversationCreate(request.resource.data, conversationId);
@@ -126,16 +146,26 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Message threads: strictly limited to the 2 participants;
-    // appends must set sId == request.auth.uid.
-    match /messages/{messageId} {
+    // Legacy message arrays are retained read-only for backward-compatible migration.
+    match /messages/{threadId} {
       allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
-      allow create: if isSignedIn() && isValidMessageCreate(request.resource.data);
-      allow update: if isSignedIn() && isValidMessageAppend(request.resource.data, resource.data);
-      allow delete: if false;
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['participants', 'messages', 'createAt'])
+        && request.resource.data.participants is list
+        && request.resource.data.participants.size() == 2
+        && request.auth.uid in request.resource.data.participants
+        && request.resource.data.messages is list
+        && request.resource.data.messages.size() == 0;
+      allow update, delete: if false;
+
+      // Individual immutable messages. No update or delete operation is authorized.
+      match /entries/{messageId} {
+        allow read: if isConversationParticipant(threadId);
+        allow create: if isSignedIn() && isValidMessageEntry(request.resource.data, threadId);
+        allow update, delete: if false;
+      }
     }
 
-    // Deny everything else by default.
     match /{document=**} {
       allow read, write: if false;
     }

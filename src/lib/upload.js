@@ -24,6 +24,7 @@ const upload = async (file, options = {}) => {
     customMetadata: isChatUpload
       ? {
           conversationId: options.conversationId,
+          senderId: currentUser.uid,
           participant1: currentUser.uid,
           participant2: options.peerId,
         }

@@ -37,7 +37,9 @@ describe("validation", () => {
   });
 
   it("allows only safe HTTP(S) URLs", () => {
-    expect(isSafeHttpUrl("https://example.com/file.png")).toBe(true);
+    expect(
+      isSafeHttpUrl("https://demo-project.firebasestorage.app/v0/b/demo-project/o/images%2Fuid%2Fimage.png")
+    ).toBe(true);
     expect(isSafeHttpUrl("javascript:alert(1)")).toBe(false);
     expect(isSafeHttpUrl("data:text/html,test")).toBe(false);
   });

@@ -113,3 +113,69 @@ test("login, protected navigation, refresh, and trailing-slash route", async ({
 
   await context.close();
 });
+
+test("rejects duplicate and case-insensitive username registration", async ({
+  browser,
+}) => {
+  const firstContext = await browser.newContext();
+  const firstPage = await firstContext.newPage();
+  await register(firstPage, "duplicate_e2e", "first.duplicate@example.com");
+  await completeProfile(firstPage, "Duplicate E2E");
+  await firstContext.close();
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/");
+
+  await page.getByPlaceholder("username").fill("DUPLICATE_E2E");
+  await page.getByPlaceholder("Email address").fill("second.duplicate@example.com");
+  await page.getByPlaceholder("password").fill("SecurePass1");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create account" }).click();
+
+  await expect(page.getByText(/already exists|username already taken/i)).toBeVisible();
+  await context.close();
+});
+
+test("allows only one of two concurrent same-username registrations", async ({
+  browser,
+}) => {
+  const first = await browser.newContext();
+  const second = await browser.newContext();
+  const firstPage = await first.newPage();
+  const secondPage = await second.newPage();
+
+  await Promise.all([
+    (async () => {
+      await firstPage.goto("/");
+      await firstPage.getByPlaceholder("username").fill("race_e2e");
+      await firstPage.getByPlaceholder("Email address").fill("race.first@example.com");
+      await firstPage.getByPlaceholder("password").fill("SecurePass1");
+      await firstPage.getByRole("checkbox").check();
+      await firstPage.getByRole("button", { name: "Create account" }).click();
+    })(),
+    (async () => {
+      await secondPage.goto("/");
+      await secondPage.getByPlaceholder("username").fill("race_e2e");
+      await secondPage.getByPlaceholder("Email address").fill("race.second@example.com");
+      await secondPage.getByPlaceholder("password").fill("SecurePass1");
+      await secondPage.getByRole("checkbox").check();
+      await secondPage.getByRole("button", { name: "Create account" }).click();
+    })(),
+  ]);
+
+  await Promise.race([
+    firstPage.waitForURL(/\/profile/),
+    secondPage.waitForURL(/\/profile/),
+  ]);
+  await expect
+    .poll(async () => {
+      const one = await firstPage.getByRole("heading", { name: "Profile details" }).count();
+      const two = await secondPage.getByRole("heading", { name: "Profile details" }).count();
+      return one + two;
+    })
+    .toBe(1);
+
+  await first.close();
+  await second.close();
+});

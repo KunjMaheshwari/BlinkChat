@@ -10,10 +10,13 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --project demo-blinkchat --only auth,firestore,storage \"vitest run --config vitest.rules.config.js\"",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "migrate:messages": "node scripts/migrate-legacy-messages.mjs"
   },
   "dependencies": {
     "firebase": "^13.4.0",
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.0.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.7",
