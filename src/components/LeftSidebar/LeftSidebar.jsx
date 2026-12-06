@@ -1,7 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import "./LeftSidebar.css";
 import assets from "../../assets/assets";
-import { AppContext } from "../../context/AppContext";
+import { AppContext } from "../../context/AppContextDefinition";
 import { toast } from "react-toastify";
 import { auth, db, logout } from "../../config/firebase";
 import {

@@ -1,12 +1,18 @@
-import { useContext, useMemo } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import "./RightSidebar.css";
 import assets from "../../assets/assets";
 import { logout } from "../../config/firebase";
-import { AppContext } from "../../context/AppContext";
+import { AppContext } from "../../context/AppContextDefinition";
 import { isSafeHttpUrl, openSafeExternalUrl } from "../../lib/validation";
 
 const RightSidebar = () => {
   const { chatUser, messages } = useContext(AppContext);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const msgImages = useMemo(
     () =>
@@ -18,7 +24,7 @@ const RightSidebar = () => {
 
   const peer = chatUser?.userData;
   const isOnline =
-    typeof peer?.lastSeen === "number" && Date.now() - peer.lastSeen <= 70000;
+    typeof peer?.lastSeen === "number" && now - peer.lastSeen <= 70000;
 
   return chatUser ? (
     <div className="rs">

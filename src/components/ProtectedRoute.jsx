@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import PropTypes from "prop-types";
 import { Navigate } from "react-router-dom";
-import { AppContext } from "../context/AppContext";
+import { AppContext } from "../context/AppContextDefinition";
 
 const ProtectedRoute = ({ children }) => {
   const { authUser, authLoading } = useContext(AppContext);

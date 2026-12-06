@@ -25,5 +25,17 @@ describe("application routes", () => {
     );
     expect(screen.getByAltText("BlinkChat logo")).toBeInTheDocument();
   });
+
+  it("handles trailing slashes and long unmatched route strings", () => {
+    const routes = [
+      { path: "/" },
+      { path: "/chat" },
+      { path: "/profile" },
+      { path: "*" },
+    ];
+
+    expect(matchRoutes(routes, "/chat/")).not.toBeNull();
+    expect(matchRoutes(routes, `/missing/${"a".repeat(10000)}`)).not.toBeNull();
+  });
 });
 import "@testing-library/jest-dom/vitest";

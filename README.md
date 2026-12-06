@@ -42,6 +42,8 @@ npm test
 npm run lint
 npm run build
 npm audit
+npm run test:rules
+npm run test:e2e
 ```
 
 The production bundle and Firebase security rules are documented in `SECURITY_AUDIT_REPORT.md`,

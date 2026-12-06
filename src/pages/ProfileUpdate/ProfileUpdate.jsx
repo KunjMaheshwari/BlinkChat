@@ -6,7 +6,7 @@ import { db } from "../../config/firebase";
 import { useNavigate } from "react-router-dom";
 import upload from "../../lib/upload";
 import { toast } from "react-toastify";
-import { AppContext } from "../../context/AppContext";
+import { AppContext } from "../../context/AppContextDefinition";
 import {
   formatFirebaseError,
   MAX_BIO_LENGTH,
@@ -17,35 +17,19 @@ import {
 } from "../../lib/validation";
 
 const ProfileUpdate = () => {
-  const [image, setImage] = useState(null);
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [name, setName] = useState("");
-  const [bio, setBio] = useState("");
-  const [prevImage, setPrevImage] = useState("");
-  const [saving, setSaving] = useState(false);
-
   const navigate = useNavigate();
   const { authUser, userData, setUserData } = useContext(AppContext);
-
+  const [image, setImage] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [name, setName] = useState(() => userData?.name || "");
+  const [bio, setBio] = useState(() => userData?.bio || "");
+  const [prevImage, setPrevImage] = useState(() => userData?.avatar || "");
+  const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (!image) {
-      setPreviewUrl("");
-      return undefined;
-    }
-    const objectUrl = URL.createObjectURL(image);
-    setPreviewUrl(objectUrl);
     return () => {
-      URL.revokeObjectURL(objectUrl);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
-  }, [image]);
-
-  useEffect(() => {
-    if (userData) {
-      if (userData.name) setName(userData.name);
-      if (userData.bio) setBio(userData.bio);
-      if (userData.avatar) setPrevImage(userData.avatar);
-    }
-  }, [userData]);
+  }, [previewUrl]);
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
@@ -59,6 +43,7 @@ const ProfileUpdate = () => {
       return;
     }
     setImage(file);
+    setPreviewUrl(URL.createObjectURL(file));
   };
 
   const profileUpdate = async (event) => {

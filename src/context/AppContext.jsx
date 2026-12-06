@@ -8,14 +8,13 @@ import {
   where,
 } from "firebase/firestore";
 import { onAuthStateChanged } from "firebase/auth";
-import { createContext, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { auth, db } from "../config/firebase";
 import { toast } from "react-toastify";
 import { useLocation, useNavigate } from "react-router-dom";
 import { formatFirebaseError } from "../lib/validation";
 import PropTypes from "prop-types";
-
-export const AppContext = createContext();
+import { AppContext } from "./AppContextDefinition";
 
 const AppContextProvider = (props) => {
   const [authUser, setAuthUser] = useState(null);

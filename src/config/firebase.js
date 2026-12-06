@@ -60,9 +60,21 @@ const db = getFirestore(app);
 const storage = getStorage(app);
 
 if (import.meta.env.VITE_USE_FIREBASE_EMULATOR === "true") {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectStorageEmulator(storage, "127.0.0.1", 9199);
+  connectAuthEmulator(
+    auth,
+    `http://127.0.0.1:${import.meta.env.VITE_FIREBASE_AUTH_EMULATOR_PORT || "18099"}`,
+    { disableWarnings: true }
+  );
+  connectFirestoreEmulator(
+    db,
+    "127.0.0.1",
+    Number(import.meta.env.VITE_FIREBASE_FIRESTORE_EMULATOR_PORT || "18080")
+  );
+  connectStorageEmulator(
+    storage,
+    "127.0.0.1",
+    Number(import.meta.env.VITE_FIREBASE_STORAGE_EMULATOR_PORT || "19199")
+  );
 }
 
 const signup = async (username, email, password) => {
@@ -85,16 +97,17 @@ const signup = async (username, email, password) => {
   }
 
   try {
+    const res = await createUserWithEmailAndPassword(auth, emailCheck.value, password);
+    const user = res.user;
+
     const usersRef = collection(db, "users");
     const q = query(usersRef, where("username", "==", usernameCheck.value));
     const querySnapshot = await getDocs(q);
     if (querySnapshot.docs.length > 0) {
       toast.error("Username already taken");
+      await signOut(auth);
       return false;
     }
-
-    const res = await createUserWithEmailAndPassword(auth, emailCheck.value, password);
-    const user = res.user;
 
     await setDoc(doc(db, "users", user.uid), {
       id: user.uid,

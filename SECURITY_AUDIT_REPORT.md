@@ -26,6 +26,7 @@ protection, environment validation, and browser security headers.
 | MEDIUM | Missing browser security headers and CSP | Added CSP, framing, MIME, referrer, and permissions headers |
 | MEDIUM | Control-character regex handling | Replaced regex filtering with bounded character-code filtering |
 | MEDIUM | Development toolchain vulnerabilities | Upgraded Vite, Vitest, and React plugin; retained a patched grpc-js override |
+| MEDIUM | Signup queried profiles before authentication | Authentication now precedes username lookup; denied unsigned-in database reads can no longer block signup |
 | LOW | Bundle splitting was ineffective | Added explicit React and Firebase chunk boundaries |
 
 ## React Router assessment
@@ -38,5 +39,7 @@ Trailing-slash matching is covered by the route regression test.
 
 - Username uniqueness is not globally enforced by a server transaction. A Firebase Admin or
   Cloud Function would be required for a fully atomic global username registry.
-- Live emulator and cross-user E2E testing require Firebase test credentials and a runnable
-  emulator environment.
+- Live testing against a real production Firebase project was not performed. All executed
+  authentication, database, Storage, and browser tests used the local demo emulator project.
+- Password-reset delivery was not exercised because the emulator environment does not prove
+  production email configuration.

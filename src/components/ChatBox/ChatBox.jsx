@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import "./ChatBox.css";
 import assets from "../../assets/assets";
-import { AppContext } from "../../context/AppContext";
+import { AppContext } from "../../context/AppContextDefinition";
 import {
   arrayUnion,
   doc,
@@ -33,6 +33,7 @@ const ChatBox = () => {
   } = useContext(AppContext);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const scrollEnd = useRef(null);
   const canSendRateLimit = useRef(createRateLimiter(250));
 
@@ -135,6 +136,11 @@ const ChatBox = () => {
   }, [messages]);
 
   useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
     if (!messagesId) {
       setMessages([]);
       return undefined;
@@ -159,7 +165,7 @@ const ChatBox = () => {
 
   const peer = chatUser?.userData;
   const isOnline =
-    typeof peer?.lastSeen === "number" && Date.now() - peer.lastSeen <= 70000;
+    typeof peer?.lastSeen === "number" && now - peer.lastSeen <= 70000;
 
   return chatUser ? (
     <div className={`chat-box ${chatVisible ? "" : "hidden"}`}>
